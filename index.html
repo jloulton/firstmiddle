@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Morton Name Sorter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --forest-deep: #1a3a28;
+    --forest-mid: #2d5a3d;
+    --forest-light: #4a8a5c;
+    --leaf-bright: #7bc88a;
+    --leaf-pale: #c5e8ce;
+    --moss: #8ab57a;
+    --bark: #5a3f2b;
+    --bark-dark: #3a2818;
+    --sunbeam: #fff4c9;
+    --sky-morning: #d4ecd9;
+    --sky-horizon: #a8d8b0;
+    --cream: #fdf6e3;
+    --berry: #c84560;
+    --berry-dark: #8a2a3d;
+    --ink: #2a1f18;
+    --box-border: #3a2818;
+    --box-fill: #fffdf4;
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    font-family: 'VT323', monospace;
+    background: linear-gradient(180deg, var(--sky-morning) 0%, var(--sky-horizon) 45%, var(--leaf-pale) 75%, var(--moss) 100%);
+    color: var(--ink);
+    min-height: 100vh;
+    position: relative;
+    image-rendering: pixelated;
+  }
+
+  /* Sunbeams filtering through trees */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 300px 600px at 20% -10%, rgba(255, 244, 201, 0.4), transparent 70%),
+      radial-gradient(ellipse 250px 500px at 75% -5%, rgba(255, 244, 201, 0.35), transparent 70%),
+      radial-gradient(ellipse 200px 400px at 45% 0%, rgba(255, 244, 201, 0.3), transparent 70%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* Grain texture */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(58, 40, 24, 0.08) 1px, transparent 0);
+    background-size: 3px 3px;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.6;
+  }
+
+  /* Forest scenery — trees on the sides */
+  .forest-layer {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    height: 40vh;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .tree {
+    position: absolute;
+    bottom: 0;
+    width: 120px;
+    height: 200px;
+  }
+
+  .tree.left-1 { left: 2%; height: 260px; width: 140px; }
+  .tree.left-2 { left: 12%; height: 180px; width: 100px; opacity: 0.85; }
+  .tree.right-1 { right: 2%; height: 260px; width: 140px; }
+  .tree.right-2 { right: 12%; height: 180px; width: 100px; opacity: 0.85; }
+
+  .tree-trunk {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 30%;
+    height: 40%;
+    background: var(--bark);
+    border: 3px solid var(--bark-dark);
+    border-bottom: none;
+  }
+
+  .tree-canopy {
+    position: absolute;
+    bottom: 30%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    height: 70%;
+    background: var(--forest-mid);
+    border: 3px solid var(--forest-deep);
+    border-radius: 50% 50% 40% 40%;
+    box-shadow:
+      inset -15px -10px 0 rgba(26, 58, 40, 0.3),
+      inset 10px 8px 0 rgba(123, 200, 138, 0.3);
+  }
+
+  .tree-canopy::before,
+  .tree-canopy::after {
+    content: '';
+    position: absolute;
+    border-radius: 50%;
+    background: var(--forest-light);
+    opacity: 0.4;
+  }
+
+  .tree-canopy::before {
+    width: 25%;
+    height: 25%;
+    top: 15%;
+    left: 20%;
+  }
+
+  .tree-canopy::after {
+    width: 20%;
+    height: 20%;
+    top: 30%;
+    right: 15%;
+  }
+
+  /* Ground grass layer */
+  .grass {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    height: 12vh;
+    background:
+      linear-gradient(180deg, transparent 0%, var(--moss) 40%, var(--forest-light) 100%);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .grass::before {
+    content: '';
+    position: absolute;
+    top: 20%;
+    left: 0;
+    right: 0;
+    height: 8px;
+    background-image:
+      repeating-linear-gradient(90deg,
+        var(--forest-light) 0px, var(--forest-light) 4px,
+        transparent 4px, transparent 8px,
+        var(--forest-mid) 8px, var(--forest-mid) 12px,
+        transparent 12px, transparent 20px);
+  }
+
+  /* Floating leaves / petals */
+  .petal {
+    position: fixed;
+    width: 8px;
+    height: 8px;
+    background: var(--leaf-bright);
+    border-radius: 0 100% 0 100%;
+    pointer-events: none;
+    z-index: 4;
+    opacity: 0.6;
+    animation: drift linear infinite;
+  }
+
+  .petal.p1 { left: 10%; animation-duration: 18s; animation-delay: 0s; background: var(--leaf-bright); }
+  .petal.p2 { left: 30%; animation-duration: 22s; animation-delay: -5s; background: var(--sunbeam); }
+  .petal.p3 { left: 55%; animation-duration: 20s; animation-delay: -10s; background: var(--leaf-bright); }
+  .petal.p4 { left: 75%; animation-duration: 25s; animation-delay: -3s; background: var(--moss); }
+  .petal.p5 { left: 88%; animation-duration: 19s; animation-delay: -12s; background: var(--sunbeam); }
+  .petal.p6 { left: 45%; animation-duration: 23s; animation-delay: -15s; background: var(--leaf-pale); }
+
+  @keyframes drift {
+    0% { transform: translateY(-20px) translateX(0) rotate(0deg); }
+    25% { transform: translateY(25vh) translateX(30px) rotate(90deg); }
+    50% { transform: translateY(50vh) translateX(-20px) rotate(180deg); }
+    75% { transform: translateY(75vh) translateX(40px) rotate(270deg); }
+    100% { transform: translateY(105vh) translateX(0) rotate(360deg); }
+  }
+
+  /* Main container */
+  .app {
+    position: relative;
+    z-index: 10;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  /* Title for start screen */
+  .title-wrap {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+
+  .game-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 28px;
+    color: var(--forest-deep);
+    text-shadow:
+      3px 3px 0 var(--leaf-pale),
+      6px 6px 0 rgba(26, 58, 40, 0.2);
+    line-height: 1.5;
+    letter-spacing: 2px;
+  }
+
+  .subtitle {
+    font-family: 'Caveat', cursive;
+    font-size: 28px;
+    color: var(--bark-dark);
+    margin-top: 12px;
+    font-weight: 700;
+  }
+
+  /* Dialog box — the main "pokemon-style" text box */
+  .dialog-box {
+    background: var(--box-fill);
+    border: 4px solid var(--box-border);
+    border-radius: 12px;
+    padding: 32px 40px;
+    box-shadow:
+      0 0 0 4px var(--cream),
+      0 0 0 8px var(--box-border),
+      8px 8px 0 rgba(58, 40, 24, 0.25);
+    max-width: 640px;
+    width: 100%;
+    position: relative;
+  }
+
+  /* Decorative corner leaves */
+  .dialog-box::before,
+  .dialog-box::after {
+    content: '🌿';
+    position: absolute;
+    font-size: 24px;
+    filter: hue-rotate(-10deg) saturate(1.2);
+  }
+
+  .dialog-box::before { top: -16px; left: -16px; transform: rotate(-30deg); }
+  .dialog-box::after { bottom: -16px; right: -16px; transform: rotate(150deg); }
+
+  /* Progress bar */
+  .progress-wrap {
+    margin-bottom: 20px;
+  }
+
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 20px;
+    color: var(--bark-dark);
+    margin-bottom: 8px;
+    font-family: 'VT323', monospace;
+  }
+
+  .progress-label .count {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    color: var(--forest-deep);
+  }
+
+  .progress-bar {
+    width: 100%;
+    height: 18px;
+    background: var(--leaf-pale);
+    border: 3px solid var(--box-border);
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background:
+      repeating-linear-gradient(45deg,
+        var(--leaf-bright) 0px, var(--leaf-bright) 6px,
+        var(--forest-light) 6px, var(--forest-light) 12px);
+    transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    width: 0%;
+    box-shadow: inset 0 -4px 0 rgba(26, 58, 40, 0.3);
+  }
+
+  /* Name card */
+  .name-card {
+    text-align: center;
+    padding: 32px 16px 20px;
+    background:
+      radial-gradient(ellipse at center, var(--sunbeam) 0%, transparent 70%),
+      var(--cream);
+    border: 3px dashed var(--moss);
+    border-radius: 8px;
+    margin-bottom: 24px;
+    position: relative;
+  }
+
+  .name-card::before {
+    content: '✦';
+    position: absolute;
+    top: 8px;
+    left: 16px;
+    color: var(--forest-light);
+    font-size: 20px;
+  }
+  .name-card::after {
+    content: '✦';
+    position: absolute;
+    top: 8px;
+    right: 16px;
+    color: var(--forest-light);
+    font-size: 20px;
+  }
+
+  .whisper {
+    font-family: 'Caveat', cursive;
+    font-size: 22px;
+    color: var(--bark);
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+
+  .display-name {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 26px;
+    color: var(--forest-deep);
+    line-height: 1.4;
+    letter-spacing: 1px;
+    word-break: break-word;
+    text-shadow: 2px 2px 0 rgba(26, 58, 40, 0.15);
+    animation: nameAppear 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  @keyframes nameAppear {
+    0% { transform: scale(0.9) translateY(8px); opacity: 0; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+
+  /* Prompt text */
+  .prompt {
+    text-align: center;
+    font-size: 22px;
+    color: var(--bark-dark);
+    margin-bottom: 20px;
+    font-family: 'VT323', monospace;
+  }
+
+  /* Button grid */
+  .choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .choice-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    padding: 16px 12px;
+    border: 3px solid var(--box-border);
+    border-radius: 8px;
+    cursor: pointer;
+    background: var(--cream);
+    color: var(--ink);
+    transition: all 0.15s ease;
+    position: relative;
+    letter-spacing: 1px;
+    line-height: 1.4;
+    box-shadow: 4px 4px 0 var(--box-border);
+  }
+
+  .choice-btn:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 var(--box-border);
+  }
+
+  .choice-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--box-border);
+  }
+
+  .choice-btn.first { background: #ffe4b5; }
+  .choice-btn.first:hover { background: #ffd89b; }
+
+  .choice-btn.middle { background: #b5e4c9; }
+  .choice-btn.middle:hover { background: #9bd8b5; }
+
+  .choice-btn.either { background: #c5d9f1; }
+  .choice-btn.either:hover { background: #aac5e5; }
+
+  .choice-btn.remove { background: #f1c5c5; }
+  .choice-btn.remove:hover { background: #e5aaaa; }
+
+  .choice-btn .icon {
+    display: block;
+    font-size: 18px;
+    margin-bottom: 6px;
+    font-family: 'VT323', monospace;
+  }
+
+  /* Start screen */
+  .start-wrap {
+    text-align: center;
+  }
+
+  .intro-text {
+    font-family: 'VT323', monospace;
+    font-size: 22px;
+    line-height: 1.5;
+    color: var(--bark-dark);
+    margin-bottom: 24px;
+  }
+
+  .intro-text strong {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 13px;
+    color: var(--forest-deep);
+    display: inline-block;
+    margin: 0 2px;
+  }
+
+  .big-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    padding: 18px 36px;
+    border: 3px solid var(--box-border);
+    border-radius: 8px;
+    cursor: pointer;
+    background: var(--leaf-bright);
+    color: var(--forest-deep);
+    letter-spacing: 2px;
+    box-shadow: 5px 5px 0 var(--box-border);
+    transition: all 0.15s ease;
+  }
+
+  .big-btn:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 7px 7px 0 var(--box-border);
+    background: var(--moss);
+  }
+
+  .big-btn:active {
+    transform: translate(3px, 3px);
+    box-shadow: 2px 2px 0 var(--box-border);
+  }
+
+  /* Results screen */
+  .results-dialog {
+    max-width: 900px;
+  }
+
+  .results-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 18px;
+    color: var(--forest-deep);
+    text-align: center;
+    margin-bottom: 8px;
+    text-shadow: 2px 2px 0 var(--leaf-pale);
+  }
+
+  .results-sub {
+    font-family: 'Caveat', cursive;
+    font-size: 24px;
+    text-align: center;
+    color: var(--bark);
+    margin-bottom: 24px;
+  }
+
+  .results-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .result-col {
+    background: var(--cream);
+    border: 3px solid var(--box-border);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 3px 3px 0 rgba(58, 40, 24, 0.3);
+  }
+
+  .result-col h3 {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    padding: 10px 8px;
+    text-align: center;
+    letter-spacing: 1px;
+    line-height: 1.4;
+    color: var(--ink);
+    border-bottom: 3px solid var(--box-border);
+  }
+
+  .result-col.first h3 { background: #ffe4b5; }
+  .result-col.middle h3 { background: #b5e4c9; }
+  .result-col.either h3 { background: #c5d9f1; }
+  .result-col.remove h3 { background: #f1c5c5; }
+
+  .result-col ul {
+    list-style: none;
+    padding: 10px;
+    min-height: 80px;
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+
+  .result-col li {
+    font-family: 'VT323', monospace;
+    font-size: 20px;
+    padding: 4px 6px;
+    border-bottom: 1px dashed var(--moss);
+    color: var(--ink);
+  }
+
+  .result-col li:last-child { border-bottom: none; }
+
+  .result-col .empty {
+    font-family: 'Caveat', cursive;
+    font-size: 18px;
+    color: var(--bark);
+    text-align: center;
+    padding: 20px 8px;
+    opacity: 0.6;
+  }
+
+  .action-row {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .secondary-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    padding: 14px 22px;
+    border: 3px solid var(--box-border);
+    border-radius: 8px;
+    cursor: pointer;
+    background: var(--cream);
+    color: var(--ink);
+    letter-spacing: 1px;
+    box-shadow: 4px 4px 0 var(--box-border);
+    transition: all 0.15s ease;
+  }
+
+  .secondary-btn:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 var(--box-border);
+  }
+
+  .secondary-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--box-border);
+  }
+
+  .secondary-btn.primary {
+    background: var(--leaf-bright);
+  }
+
+  /* Copied toast */
+  .toast {
+    position: fixed;
+    bottom: 20vh;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--forest-deep);
+    color: var(--cream);
+    padding: 14px 22px;
+    border: 3px solid var(--box-border);
+    border-radius: 8px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    box-shadow: 4px 4px 0 var(--box-border);
+    opacity: 0;
+    transition: all 0.3s ease;
+    z-index: 100;
+    pointer-events: none;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Hide scrollbars cutely */
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-track { background: var(--leaf-pale); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb { background: var(--forest-light); border-radius: 4px; border: 2px solid var(--leaf-pale); }
+
+  @media (max-width: 700px) {
+    html, body { overflow-y: auto; }
+    .game-title { font-size: 18px; }
+    .display-name { font-size: 20px; }
+    .dialog-box { padding: 24px 20px; }
+    .choice-btn { font-size: 10px; padding: 14px 8px; }
+    .choice-btn .icon { font-size: 16px; }
+    .results-grid { grid-template-columns: 1fr 1fr; }
+    .tree { display: none; }
+    .big-btn { font-size: 12px; padding: 16px 28px; }
+    .results-title { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Decorative forest -->
+<div class="forest-layer">
+  <div class="tree left-1"><div class="tree-canopy"></div><div class="tree-trunk"></div></div>
+  <div class="tree left-2"><div class="tree-canopy"></div><div class="tree-trunk"></div></div>
+  <div class="tree right-1"><div class="tree-canopy"></div><div class="tree-trunk"></div></div>
+  <div class="tree right-2"><div class="tree-canopy"></div><div class="tree-trunk"></div></div>
+</div>
+<div class="grass"></div>
+
+<!-- Floating petals -->
+<div class="petal p1"></div>
+<div class="petal p2"></div>
+<div class="petal p3"></div>
+<div class="petal p4"></div>
+<div class="petal p5"></div>
+<div class="petal p6"></div>
+
+<div class="app">
+  <div id="screen"></div>
+</div>
+
+<div id="toast" class="toast">✦ Copied to clipboard! ✦</div>
+
+<script>
+const NAMES = [
+  "Adelaide","Adele","Alexandra","Alexis","Alice","Alix","Amber","Amelia","April","Astrid",
+  "Aubrey","Audrey","Avery","Beatrice","Beatrix","Cecilia","Celia","Chloe","Daphne","Dorothy",
+  "Elaine","Eleanor","Eliza","Elizabeth","Elsbeth","Elspeth","Emily","Evelyn","Felicity","Florence",
+  "Grace","Imogen","Josephine","Joy","Leah","Leslie","Lilian","Lucy","Lyra","Mabel",
+  "Meredith","Olivia","Penelope","Phoebe","Rose","Rosemary","Sabrina","Sophia","Sophie","Sylvia",
+  "Teresa","Tessa","Tess","Thea","Victoria","Viola","Violet","Zelda","Zoe"
+];
+
+const CATEGORIES = {
+  first: { label: "First name only", short: "First only", color: "first", icon: "★" },
+  middle: { label: "Middle name only", short: "Middle only", color: "middle", icon: "✿" },
+  either: { label: "Either", short: "Either", color: "either", icon: "✦" },
+  remove: { label: "Consider removing", short: "Consider removing", color: "remove", icon: "✗" }
+};
+
+let shuffled = [];
+let index = 0;
+let results = { first: [], middle: [], either: [], remove: [] };
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function render() {
+  const screen = document.getElementById('screen');
+  if (index === -1) {
+    renderStart(screen);
+  } else if (index < shuffled.length) {
+    renderSort(screen);
+  } else {
+    renderResults(screen);
+  }
+}
+
+function renderStart(screen) {
+  screen.innerHTML = `
+    <div class="title-wrap">
+      <h1 class="game-title">MORTON<br>NAME SORTER</h1>
+      <p class="subtitle">~ a little walk through the forest ~</p>
+    </div>
+    <div class="dialog-box start-wrap">
+      <p class="intro-text">
+        You'll be shown <strong>${NAMES.length}</strong> names, one by one.<br>
+        For each name, choose where it belongs:<br><br>
+        <strong>First only</strong> · <strong>Middle only</strong> · <strong>Either</strong> · <strong>Consider removing</strong><br><br>
+        Names appear in a random order.<br>
+        Ready to wander in?
+      </p>
+      <button class="big-btn" onclick="startSorting()">▶ BEGIN</button>
+    </div>
+  `;
+}
+
+function renderSort(screen) {
+  const name = shuffled[index];
+  const pct = Math.round((index / shuffled.length) * 100);
+  screen.innerHTML = `
+    <div class="dialog-box">
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span>✦ Name ${index + 1} of ${shuffled.length}</span>
+          <span class="count">${pct}%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+
+      <div class="name-card">
+        <p class="whisper">How does this sound?</p>
+        <p class="display-name">${name} Morton</p>
+      </div>
+
+      <p class="prompt">Where does <em>${name}</em> belong?</p>
+
+      <div class="choices">
+        <button class="choice-btn first" onclick="choose('first')">
+          <span class="icon">★</span>FIRST NAME ONLY
+        </button>
+        <button class="choice-btn middle" onclick="choose('middle')">
+          <span class="icon">✿</span>MIDDLE NAME ONLY
+        </button>
+        <button class="choice-btn either" onclick="choose('either')">
+          <span class="icon">✦</span>EITHER
+        </button>
+        <button class="choice-btn remove" onclick="choose('remove')">
+          <span class="icon">✗</span>CONSIDER REMOVING
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderResults(screen) {
+  const cols = ['first', 'middle', 'either', 'remove'].map(key => {
+    const cat = CATEGORIES[key];
+    const items = results[key];
+    const body = items.length
+      ? `<ul>${items.map(n => `<li>${n}</li>`).join('')}</ul>`
+      : `<div class="empty">~ empty meadow ~</div>`;
+    return `
+      <div class="result-col ${cat.color}">
+        <h3>${cat.short.toUpperCase()}<br>(${items.length})</h3>
+        ${body}
+      </div>
+    `;
+  }).join('');
+
+  screen.innerHTML = `
+    <div class="dialog-box results-dialog">
+      <h2 class="results-title">★ JOURNEY COMPLETE ★</h2>
+      <p class="results-sub">Here's how you sorted the ${shuffled.length} names</p>
+
+      <div class="results-grid">${cols}</div>
+
+      <div class="action-row">
+        <button class="secondary-btn primary" onclick="copyResults()">⎘ COPY TABLE</button>
+        <button class="secondary-btn" onclick="restart()">↻ GO AGAIN</button>
+      </div>
+    </div>
+  `;
+}
+
+function startSorting() {
+  shuffled = shuffle(NAMES);
+  index = 0;
+  results = { first: [], middle: [], either: [], remove: [] };
+  render();
+}
+
+function choose(category) {
+  const name = shuffled[index];
+  results[category].push(name);
+  index++;
+  render();
+}
+
+function restart() {
+  index = -1;
+  render();
+}
+
+function copyResults() {
+  // Build a tab-separated table with 4 columns
+  const cols = ['first', 'middle', 'either', 'remove'];
+  const headers = cols.map(k => CATEGORIES[k].label);
+  const maxLen = Math.max(...cols.map(k => results[k].length));
+
+  const rows = [headers.join('\t')];
+  for (let i = 0; i < maxLen; i++) {
+    const row = cols.map(k => results[k][i] || '');
+    rows.push(row.join('\t'));
+  }
+
+  const text = rows.join('\n');
+
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('✦ Copied to clipboard! ✦');
+  }).catch(() => {
+    // Fallback
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('✦ Copied to clipboard! ✦');
+  });
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// Init
+index = -1;
+render();
+</script>
+</body>
+</html>
